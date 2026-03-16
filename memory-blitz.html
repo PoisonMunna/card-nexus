@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Memory Blitz</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Fredoka+One&family=Nunito:wght@600;700;800&display=swap');
+*{margin:0;padding:0;box-sizing:border-box;}
+body{background:#07050f;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;font-family:'Nunito',sans-serif;overflow:hidden;}
+#gc{position:relative;border-radius:14px;box-shadow:0 0 60px rgba(200,100,255,0.35);border:2px solid rgba(200,100,255,0.2);}
+canvas{display:block;border-radius:14px;}
+#ls{position:absolute;top:0;left:0;width:100%;height:100%;background:linear-gradient(160deg,#07050f,#120818);display:flex;flex-direction:column;justify-content:center;align-items:center;z-index:100;border-radius:14px;}
+.gt{font-family:'Fredoka One',cursive;font-size:clamp(2.5rem,8vw,4.5rem);color:#dd88ff;text-shadow:0 0 30px #aa22ff;margin-bottom:8px;letter-spacing:3px;text-align:center;}
+.gsub{color:rgba(200,100,255,0.55);font-size:0.9rem;margin-bottom:2rem;letter-spacing:2px;}
+.bw{width:260px;height:6px;background:rgba(200,100,255,0.15);border-radius:10px;margin-bottom:1.5rem;overflow:hidden;}
+.bf{height:100%;background:linear-gradient(90deg,#8800cc,#dd44ff);width:0%;transition:width 0.3s;box-shadow:0 0 10px #aa22ff;}
+#lt{color:rgba(200,100,255,0.55);font-size:0.8rem;margin-bottom:2rem;letter-spacing:2px;}
+.btn{padding:12px 38px;border:2px solid #dd44ff;background:rgba(200,100,255,0.1);font-family:'Fredoka One',cursive;font-size:1.1rem;cursor:pointer;transition:all 0.3s;opacity:0;transform:translateY(20px);color:#dd88ff;letter-spacing:2px;border-radius:30px;}
+.btn.show{opacity:1;transform:translateY(0);}
+.btn:hover{background:rgba(200,100,255,0.22);box-shadow:0 0 25px rgba(200,100,255,0.5);}
+.ov{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);background:rgba(0,0,0,0.97);border:2px solid rgba(200,100,255,0.4);border-radius:14px;padding:32px;text-align:center;color:#dd88ff;display:none;z-index:20;width:min(380px,90%);}
+.ov h2{font-family:'Fredoka One',cursive;font-size:2.2rem;margin-bottom:12px;text-shadow:0 0 20px #aa22ff;}
+.ov p{margin:8px 0;font-size:1rem;}
+.ov .hint{margin-top:15px;opacity:0.5;font-size:0.8rem;}
+</style>
+</head>
+<body>
+<div id="gc">
+  <div id="ls">
+    <div class="gt">MEMORY<br>BLITZ</div>
+    <div class="gsub">MATCH FAST. REMEMBER MORE.</div>
+    <div class="bw"><div class="bf" id="lb"></div></div>
+    <div id="lt">Shuffling cards...</div>
+    <button class="btn" id="sb">REMEMBER!</button>
+  </div>
+  <canvas id="c"></canvas>
+  <div class="ov" id="ov">
+    <h2 id="ot">Level Clear!</h2>
+    <p id="o1"></p><p id="o2"></p><p id="o3"></p>
+    <div class="hint">Click to continue</div>
+  </div>
+</div>
+<script>
+const canvas=document.getElementById('c'),ctx=canvas.getContext('2d');
+const W=620,H=580;canvas.width=W;canvas.height=H;
+document.getElementById('gc').style.width=W+'px';
+
+let gs='loading',level=1,score=0,best=0,moves=0,matches=0;
+let cards=[],flipped=[],lockBoard=false,particles=[];
+let timeLeft=0,timerInterval=null,peekTimer=0,peeking=true;
+
+// Card emojis pool
+const EMOJI_POOL=['🦊','🐼','🦁','🐯','🐸','🦋','🌸','⭐','🔥','💎','🍕','🎸','🚀','🌈','🦄','🎭','🎪','🎯','🎲','🏆','⚡','🌙','🍀','🎵'];
+
+// Level config: {pairs, cols, rows, time, peekTime}
+const LEVELS=[
+  {pairs:6, cols:4, rows:3, time:45, peek:3},
+  {pairs:8, cols:4, rows:4, time:50, peek:3},
+  {pairs:10,cols:5, rows:4, time:55, peek:2},
+  {pairs:12,cols:6, rows:4, time:60, peek:2},
+  {pairs:15,cols:5, rows:6, time:70, peek:2},
+  {pairs:18,cols:6, rows:6, time:80, peek:1},
+];
+
+const CARD_BACKS=[
+  '#3a1255','#2a0a4a','#4a1a66','#220844','#331166'
+];
+
+class Particle{
+  constructor(x,y,col){
+    this.x=x;this.y=y;this.color=col;
+    this.vx=(Math.random()-0.5)*8;this.vy=(Math.random()-0.5)*8-2;
+    this.life=30;this.maxLife=30;this.size=Math.random()*6+2;
+  }
+  update(){this.x+=this.vx;this.y+=this.vy;this.vy+=0.2;this.life--;}
+  draw(){ctx.save();ctx.globalAlpha=this.life/this.maxLife;ctx.fillStyle=this.color;ctx.beginPath();ctx.arc(this.x,this.y,this.size,0,Math.PI*2);ctx.fill();ctx.restore();}
+}
+
+function buildLevel(n){
+  clearInterval(timerInterval);
+  const cfg=LEVELS[Math.min(n-1,LEVELS.length-1)];
+  const emojis=EMOJI_POOL.slice(0,cfg.pairs);
+  const pool=[...emojis,...emojis];
+  // Shuffle
+  for(let i=pool.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[pool[i],pool[j]]=[pool[j],pool[i]];}
+
+  const cw=Math.floor((W-40)/(cfg.cols));
+  const ch=Math.floor((H-100)/(cfg.rows));
+  const ox=(W-cfg.cols*cw)/2;
+  const oy=80+(H-100-cfg.rows*ch)/2;
+
+  cards=pool.map((emoji,i)=>({
+    x:ox+(i%cfg.cols)*cw+6, y:oy+Math.floor(i/cfg.cols)*ch+6,
+    w:cw-12,h:ch-12,
+    emoji,matched:false,flipped:false,
+    flipAnim:0,// 0=back, 1=front
+    back:CARD_BACKS[i%CARD_BACKS.length],
+    shake:0,glow:0
+  }));
+
+  flipped=[];lockBoard=false;moves=0;matches=0;timeLeft=cfg.time;
+  peeking=true;peekTimer=cfg.peek*1000;
+
+  // Show all cards briefly
+  cards.forEach(c=>c.flipped=true);
+  document.getElementById('ov').style.display='none';
+  gs='peeking';
+
+  setTimeout(()=>{
+    cards.forEach(c=>c.flipped=false);
+    peeking=false;gs='playing';
+    startTimer();
+  },cfg.peek*1000);
+}
+
+function startTimer(){
+  clearInterval(timerInterval);
+  timerInterval=setInterval(()=>{
+    if(gs!=='playing')return;
+    timeLeft--;
+    if(timeLeft<=0){timeLeft=0;timesUp();}
+  },1000);
+}
+
+function timesUp(){
+  gs='over';clearInterval(timerInterval);
+  if(score>best)best=score;
+  document.getElementById('ov').style.display='block';
+  document.getElementById('ot').textContent='⏰ Time\'s Up!';
+  document.getElementById('o1').textContent='Matched: '+matches+' pairs';
+  document.getElementById('o2').textContent='Score: '+score+' | Best: '+best;
+  document.getElementById('o3').textContent='';
+}
+
+function flipCard(card){
+  if(lockBoard||card.matched||card.flipped||gs!=='playing')return;
+  card.flipped=true;flipped.push(card);
+  if(flipped.length===2){
+    moves++;lockBoard=true;
+    setTimeout(checkMatch,600);
+  }
+}
+
+function checkMatch(){
+  const[a,b]=flipped;
+  if(a.emoji===b.emoji){
+    a.matched=b.matched=true;
+    matches++;
+    const pts=Math.max(10,50-moves+timeLeft);
+    score+=pts*level;
+    a.glow=b.glow=30;
+    for(let i=0;i<15;i++){
+      particles.push(new Particle(a.x+a.w/2,a.y+a.h/2,'#dd88ff'));
+      particles.push(new Particle(b.x+b.w/2,b.y+b.h/2,'#dd88ff'));
+    }
+    if(cards.every(c=>c.matched)){
+      setTimeout(levelClear,400);
+    }
+  }else{
+    a.shake=b.shake=8;
+    setTimeout(()=>{a.flipped=b.flipped=false;},500);
+  }
+  flipped=[];
+  setTimeout(()=>lockBoard=false,600);
+}
+
+function levelClear(){
+  clearInterval(timerInterval);
+  const timeBonus=timeLeft*5;score+=timeBonus;
+  gs='levelclear';
+  document.getElementById('ov').style.display='block';
+  document.getElementById('ot').textContent='🎉 Level '+level+'!';
+  document.getElementById('o1').textContent='Moves: '+moves+' | Time left: '+timeLeft+'s';
+  document.getElementById('o2').textContent='Time bonus: +'+timeBonus+' | Score: '+score;
+  document.getElementById('o3').textContent=level<LEVELS.length?'Next: '+LEVELS[level].pairs+' pairs in '+LEVELS[level].time+'s':'You cleared all levels!';
+}
+
+function drawBg(){
+  const g=ctx.createLinearGradient(0,0,0,H);
+  g.addColorStop(0,'#07050f');g.addColorStop(1,'#100818');
+  ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+  // Subtle sparkles
+  for(let i=0;i<30;i++){
+    const t=Date.now()*0.001+i;
+    const sx=(i*137+Math.sin(t)*20)%W, sy=(i*97+Math.cos(t)*15)%H;
+    ctx.globalAlpha=0.1+Math.sin(t+i)*0.05;
+    ctx.fillStyle='#dd88ff';ctx.fillRect(sx,sy,1,1);
+  }
+  ctx.globalAlpha=1;
+}
+
+function drawHUD(){
+  // Top bar
+  ctx.fillStyle='rgba(0,0,0,0.5)';ctx.fillRect(0,0,W,72);
+  ctx.strokeStyle='rgba(200,100,255,0.15)';ctx.lineWidth=1;
+  ctx.beginPath();ctx.moveTo(0,72);ctx.lineTo(W,72);ctx.stroke();
+
+  // Level
+  ctx.fillStyle='rgba(200,100,255,0.5)';ctx.font='11px Nunito';ctx.textAlign='left';ctx.fillText('LEVEL',15,22);
+  ctx.fillStyle='#dd88ff';ctx.font='900 26px Fredoka One';ctx.fillText(level+'/'+(LEVELS.length),15,50);
+
+  // Moves
+  ctx.fillStyle='rgba(200,100,255,0.5)';ctx.font='11px Nunito';ctx.textAlign='center';ctx.fillText('MOVES',W/2,22);
+  ctx.fillStyle='#ffffff';ctx.font='900 26px Fredoka One';ctx.fillText(moves,W/2,50);
+
+  // Timer
+  const tFrac=timeLeft/LEVELS[Math.min(level-1,LEVELS.length-1)].time;
+  const tcol=tFrac>0.5?'#44ff88':tFrac>0.25?'#ffcc00':'#ff4422';
+  ctx.fillStyle='rgba(200,100,255,0.5)';ctx.font='11px Nunito';ctx.textAlign='right';ctx.fillText('TIME',W-15,22);
+  ctx.fillStyle=tcol;ctx.font='900 26px Fredoka One';
+  ctx.shadowBlur=tFrac<0.25?15:0;ctx.shadowColor=tcol;
+  ctx.fillText(timeLeft,W-15,50);ctx.shadowBlur=0;
+
+  // Score bar
+  ctx.fillStyle='rgba(200,100,255,0.1)';ctx.beginPath();ctx.roundRect(10,56,W-20,8,4);ctx.fill();
+  const sf=ctx.createLinearGradient(10,0,W-10,0);
+  sf.addColorStop(0,'#8800cc');sf.addColorStop(1,'#dd44ff');
+  ctx.fillStyle=sf;
+  const sprogress=Math.min(1,score/5000);
+  ctx.beginPath();ctx.roundRect(10,56,Math.max(4,(W-20)*sprogress),8,4);ctx.fill();
+  ctx.fillStyle='rgba(220,150,255,0.5)';ctx.font='9px Nunito';ctx.textAlign='left';ctx.fillText('SCORE: '+score,12,54);
+
+  // Peek overlay
+  if(gs==='peeking'){
+    ctx.fillStyle='rgba(200,100,255,0.15)';ctx.fillRect(0,0,W,H);
+    ctx.fillStyle='rgba(220,150,255,0.9)';ctx.font='bold 22px Fredoka One';ctx.textAlign='center';
+    ctx.fillText('👀 MEMORIZE!',W/2,H-25);
+  }
+  ctx.textAlign='left';
+}
+
+function drawCards(){
+  cards.forEach(card=>{
+    ctx.save();
+    if(card.shake>0){ctx.translate((Math.random()-0.5)*card.shake,(Math.random()-0.5)*card.shake);card.shake--;}
+
+    const showFront=card.flipped||card.matched;
+    // Shadow
+    ctx.fillStyle='rgba(0,0,0,0.3)';ctx.beginPath();ctx.roundRect(card.x+3,card.y+3,card.w,card.h,10);ctx.fill();
+
+    if(showFront){
+      // Front face
+      if(card.glow>0){ctx.shadowBlur=20;ctx.shadowColor='#dd88ff';card.glow--;}
+      const fg=ctx.createLinearGradient(card.x,card.y,card.x,card.y+card.h);
+      fg.addColorStop(0,card.matched?'#2a0a4a':'#1e0a38');
+      fg.addColorStop(1,card.matched?'#1a0530':'#110520');
+      ctx.fillStyle=fg;
+      ctx.beginPath();ctx.roundRect(card.x,card.y,card.w,card.h,10);ctx.fill();
+      // Border glow
+      ctx.strokeStyle=card.matched?'rgba(200,100,255,0.8)':'rgba(150,80,200,0.4)';
+      ctx.lineWidth=card.matched?2:1;
+      ctx.beginPath();ctx.roundRect(card.x,card.y,card.w,card.h,10);ctx.stroke();
+      // Emoji
+      const fs=Math.min(card.w,card.h)*0.45;
+      ctx.font=`${fs}px Arial`;ctx.textAlign='center';ctx.textBaseline='middle';
+      ctx.fillText(card.emoji,card.x+card.w/2,card.y+card.h/2);
+      // Matched sparkle corners
+      if(card.matched){
+        ctx.fillStyle='rgba(200,100,255,0.4)';
+        ctx.fillRect(card.x+4,card.y+4,6,6);ctx.fillRect(card.x+card.w-10,card.y+4,6,6);
+        ctx.fillRect(card.x+4,card.y+card.h-10,6,6);ctx.fillRect(card.x+card.w-10,card.y+card.h-10,6,6);
+      }
+    }else{
+      // Back face
+      const bg=ctx.createLinearGradient(card.x,card.y,card.x+card.w,card.y+card.h);
+      bg.addColorStop(0,card.back+'ee');bg.addColorStop(1,'#0a0518');
+      ctx.fillStyle=bg;
+      ctx.beginPath();ctx.roundRect(card.x,card.y,card.w,card.h,10);ctx.fill();
+      ctx.strokeStyle='rgba(150,80,200,0.3)';ctx.lineWidth=1;
+      ctx.beginPath();ctx.roundRect(card.x,card.y,card.w,card.h,10);ctx.stroke();
+      // Pattern
+      ctx.strokeStyle='rgba(150,80,200,0.15)';ctx.lineWidth=1;
+      ctx.beginPath();ctx.roundRect(card.x+5,card.y+5,card.w-10,card.h-10,6);ctx.stroke();
+      ctx.font='16px Arial';ctx.textAlign='center';ctx.textBaseline='middle';
+      ctx.globalAlpha=0.3;ctx.fillText('✦',card.x+card.w/2,card.y+card.h/2);ctx.globalAlpha=1;
+    }
+    ctx.shadowBlur=0;ctx.restore();
+  });
+}
+
+let lastTime=0;
+function loop(now){
+  const dt=Math.min(now-lastTime,50);lastTime=now;
+  particles.forEach((p,i)=>{p.update();if(p.life<=0)particles.splice(i,1);});
+  drawBg();drawCards();drawHUD();
+  particles.forEach(p=>p.draw());
+  requestAnimationFrame(loop);
+}
+
+canvas.addEventListener('click',e=>{
+  if(gs==='levelclear'){
+    if(level<LEVELS.length){level++;buildLevel(level);}
+    else{level=1;score=0;buildLevel(1);}
+    document.getElementById('ov').style.display='none';return;
+  }
+  if(gs==='over'){level=1;score=0;buildLevel(1);document.getElementById('ov').style.display='none';return;}
+  if(gs!=='playing')return;
+  const r=canvas.getBoundingClientRect();
+  const mx=e.clientX-r.left,my=e.clientY-r.top;
+  for(const card of cards){
+    if(mx>card.x&&mx<card.x+card.w&&my>card.y&&my<card.y+card.h){flipCard(card);break;}
+  }
+});
+
+function startGame(){
+  document.getElementById('ls').style.display='none';
+  buildLevel(1);requestAnimationFrame(loop);
+}
+(function(){
+  const msgs=['Shuffling cards...','Hiding emojis...','Setting timer...','Remember fast!'];
+  let prog=0,mi=0;const iv=setInterval(()=>{prog+=Math.random()*20+5;if(prog>100)prog=100;document.getElementById('lb').style.width=prog+'%';if(mi<msgs.length-1&&prog>(mi+1)*25){mi++;document.getElementById('lt').textContent=msgs[mi];}if(prog>=100){clearInterval(iv);document.getElementById('sb').classList.add('show');}},200);
+})();
+document.getElementById('sb').addEventListener('click',startGame);
+</script>
+</body>
+</html>

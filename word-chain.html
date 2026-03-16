@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Word Chain Blitz</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Righteous&family=Nunito:wght@600;700;800;900&display=swap');
+*{margin:0;padding:0;box-sizing:border-box;}
+body{background:#050a0f;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;font-family:'Nunito',sans-serif;overflow:hidden;}
+#gc{position:relative;border-radius:14px;box-shadow:0 0 60px rgba(0,200,255,0.3);border:2px solid rgba(0,200,255,0.2);}
+canvas{display:block;border-radius:14px;}
+#ls{position:absolute;top:0;left:0;width:100%;height:100%;background:linear-gradient(160deg,#050a0f,#081218);display:flex;flex-direction:column;justify-content:center;align-items:center;z-index:100;border-radius:14px;}
+.gt{font-family:'Righteous',cursive;font-size:clamp(2rem,7vw,4rem);color:#44ddff;text-shadow:0 0 30px #00aacc;margin-bottom:6px;letter-spacing:3px;text-align:center;}
+.gsub{color:rgba(0,200,255,0.5);font-size:0.88rem;margin-bottom:2rem;letter-spacing:2px;}
+.bw{width:260px;height:6px;background:rgba(0,200,255,0.12);border-radius:10px;margin-bottom:1.5rem;overflow:hidden;}
+.bf{height:100%;background:linear-gradient(90deg,#006688,#00ddff);width:0%;transition:width 0.3s;box-shadow:0 0 10px #00aaff;}
+#lt{color:rgba(0,200,255,0.55);font-size:0.78rem;margin-bottom:2rem;letter-spacing:2px;}
+.btn{padding:12px 38px;border:2px solid #00ddff;background:rgba(0,200,255,0.08);font-family:'Righteous',cursive;font-size:1rem;cursor:pointer;transition:all 0.3s;opacity:0;transform:translateY(20px);color:#44ddff;letter-spacing:3px;border-radius:30px;}
+.btn.show{opacity:1;transform:translateY(0);}
+.btn:hover{background:rgba(0,200,255,0.2);box-shadow:0 0 25px rgba(0,200,255,0.5);}
+.ov{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);background:rgba(0,0,0,0.97);border:2px solid rgba(0,200,255,0.35);border-radius:14px;padding:32px;text-align:center;color:#44ddff;display:none;z-index:20;width:min(400px,92%);}
+.ov h2{font-family:'Righteous',cursive;font-size:2rem;margin-bottom:12px;text-shadow:0 0 20px #00aaff;}
+.ov p{margin:8px 0;font-size:0.95rem;line-height:1.6;}
+.ov .hint{margin-top:15px;opacity:0.45;font-size:0.78rem;}
+</style>
+</head>
+<body>
+<div id="gc">
+  <div id="ls">
+    <div class="gt">WORD CHAIN<br>BLITZ</div>
+    <div class="gsub">CHAIN WORDS. BEAT THE CLOCK.</div>
+    <div class="bw"><div class="bf" id="lb"></div></div>
+    <div id="lt">Loading dictionary...</div>
+    <button class="btn" id="sb">START CHAIN</button>
+  </div>
+  <canvas id="c"></canvas>
+  <div class="ov" id="ov">
+    <h2 id="ot">Chain Broken!</h2>
+    <p id="o1"></p><p id="o2"></p><p id="o3"></p>
+    <div class="hint">Click to play again</div>
+  </div>
+</div>
+<script>
+const canvas=document.getElementById('c'),ctx=canvas.getContext('2d');
+const W=620,H=580;canvas.width=W;canvas.height=H;
+document.getElementById('gc').style.width=W+'px';
+
+let gs='loading',score=0,best=0,chain=0,timeLeft=60,timerInterval=null;
+let currentWord='',neededLetter='';
+let cards=[],selectedCard=null,particles=[];
+let combo=0,maxCombo=0;
+let shakeTimer=0;
+
+// Word lists by starting letter
+const WORDS={
+  A:['APPLE','ARROW','ANGEL','AXLE','ARCH','ATOM','AZURE','ACORN'],
+  B:['BRAVE','BLAZE','BRICK','BLOOM','BEAST','BLADE','BROOK','BRUSH'],
+  C:['CROWN','CRANE','CHARM','CHESS','CLASH','CRISP','CLOUD','CREEP'],
+  D:['DREAM','DRIVE','DUSK','DELTA','DRAFT','DINGO','DISCO','DRAPE'],
+  E:['EAGLE','EMBER','EPOCH','ELITE','EJECT','ELBOW','ERODE','ELDER'],
+  F:['FLAME','FROST','FLOCK','FLINT','FORGE','FLASH','FABLE','FETCH'],
+  G:['GROVE','GRACE','GRIND','GLEAM','GHOST','GLOOM','GRILL','GRAIL'],
+  H:['HASTE','HEART','HOUND','HAZE','HELIX','HOLLY','HYMN','HOIST'],
+  I:['IVORY','ISLE','ICICLE','IMAGE','IDEAL','INGOT','IRONY','INLET'],
+  J:['JEWEL','JOUST','JUDGE','JUMBO','JOIST','JOKER','JELLY','JINGO'],
+  K:['KNIFE','KNACK','KNEEL','KARMA','KAYAK','KETCH','KNOLL','KIOSK'],
+  L:['LANCE','LASER','LAVA','LIEGE','LIGHT','LOGIC','LUSTRE','LYRIC'],
+  M:['MAGIC','MAPLE','MARSH','MIGHT','MIRTH','MOOSE','MOSSY','MURAL'],
+  N:['NOBLE','NORTH','NERVE','NIGHT','NYMPH','NOMAD','NOTCH','NINJA'],
+  O:['OCEAN','OLIVE','OPTIC','ONYX','ORBIT','OTTER','OUGHT','OZONE'],
+  P:['PRISM','PLUME','PIXEL','PEARL','PLAID','POLAR','PROSE','PSALM'],
+  Q:['QUEST','QUAKE','QUICK','QUALM','QUILL','QUOTA','QUIRK','QUASI'],
+  R:['RAVEN','REALM','RIDGE','RIVER','ROAR','ROBOT','ROUGE','RUMOR'],
+  S:['STORM','STONE','STEEL','SWIRL','SPARK','STING','SWORD','SWIFT'],
+  T:['TIGER','TORCH','TRIAL','TRUCE','THORN','TITAN','TRACE','TREND'],
+  U:['ULTRA','UNIFY','UNITY','UPPER','USHER','UTMOST','UMBER','ULTRA'],
+  V:['VALOR','VAULT','VISOR','VIPER','VIVID','VOCAL','VENOM','VERSE'],
+  W:['WITCH','WHIRL','WRATH','WHEEL','WEDGE','WEAVE','WALTZ','WISPY'],
+  X:['XENON','XYLEM','XEROX','XERIC'],
+  Y:['YACHT','YEARN','YIELD','YOUNG','YODEL','YUCCA','YOURS','YAWL'],
+  Z:['ZEBRA','ZENITH','ZESTY','ZIPPER','ZONAL','ZONED','ZIPPY','ZEAL'],
+};
+
+const CARD_COLS=['#1a2a44','#1a3a2a','#2a1a3a','#2a2a1a','#1a3a3a'];
+const CARD_GLOW=['#4488ff','#44ff88','#aa44ff','#ffcc44','#44ffcc'];
+
+function getWordsFor(letter){
+  return WORDS[letter.toUpperCase()]||WORDS['A'];
+}
+
+function makeCards(startLetter){
+  cards=[];
+  const letter=startLetter.toUpperCase();
+  const pool=getWordsFor(letter);
+  // 4 valid + 2 decoys from wrong letters
+  const valid=pool.sort(()=>Math.random()-0.5).slice(0,4);
+  // Decoys start with wrong letter
+  const wrongLetters='ABCDEFGHIJKLMNOPRSTW'.replace(letter,'').split('');
+  const decoys=[];
+  while(decoys.length<2){
+    const wl=wrongLetters[Math.floor(Math.random()*wrongLetters.length)];
+    const wp=getWordsFor(wl);
+    if(wp&&wp.length) decoys.push(wp[Math.floor(Math.random()*wp.length)]);
+  }
+  const all=[...valid,...decoys].sort(()=>Math.random()-0.5);
+  const cols=3,rows=2;
+  const cw=Math.floor((W-40)/cols);
+  const ch=Math.floor((H-220)/rows);
+  const ox=(W-cols*cw)/2;
+  const oy=160+(H-220-rows*ch)/2;
+  cards=all.map((word,i)=>({
+    x:ox+(i%cols)*cw+8, y:oy+Math.floor(i/cols)*ch+8,
+    w:cw-16,h:ch-16,
+    word,
+    valid:word[0]===letter,
+    col:CARD_COLS[i%CARD_COLS.length],
+    glow:CARD_GLOW[i%CARD_GLOW.length],
+    hover:false,pulse:0,
+    shake:0,flash:0,
+    selected:false
+  }));
+}
+
+class Particle{
+  constructor(x,y,col){
+    this.x=x;this.y=y;this.color=col;
+    this.vx=(Math.random()-0.5)*8;this.vy=Math.random()*-6-2;
+    this.life=35;this.maxLife=35;this.size=Math.random()*6+3;
+  }
+  update(){this.x+=this.vx;this.y+=this.vy;this.vy+=0.2;this.life--;}
+  draw(){ctx.save();ctx.globalAlpha=this.life/this.maxLife;ctx.fillStyle=this.color;ctx.beginPath();ctx.arc(this.x,this.y,this.size,0,Math.PI*2);ctx.fill();ctx.restore();}
+}
+
+function startRound(word){
+  currentWord=word;
+  neededLetter=word[word.length-1];
+  makeCards(neededLetter);
+}
+
+function selectCard(card){
+  if(!card.valid){
+    // Wrong card
+    card.shake=10;shakeTimer=15;combo=0;
+    timeLeft=Math.max(0,timeLeft-5);
+    for(let i=0;i<10;i++) particles.push(new Particle(card.x+card.w/2,card.y+card.h/2,'#ff4444'));
+    return;
+  }
+  // Correct!
+  combo++;maxCombo=Math.max(maxCombo,combo);
+  chain++;
+  const pts=(10+chain*5)*combo;
+  score+=pts;timeLeft=Math.min(60,timeLeft+3);
+  card.flash=20;
+  for(let i=0;i<20;i++) particles.push(new Particle(card.x+card.w/2,card.y+card.h/2,card.glow));
+  setTimeout(()=>startRound(card.word),400);
+}
+
+function endGame(){
+  gs='over';clearInterval(timerInterval);
+  if(score>best)best=score;
+  document.getElementById('ov').style.display='block';
+  document.getElementById('ot').textContent='⏰ Chain Ended!';
+  document.getElementById('o1').textContent='Chain length: '+chain+' words';
+  document.getElementById('o2').textContent='Max combo: '+maxCombo+'x | Score: '+score;
+  document.getElementById('o3').textContent='Best: '+best;
+}
+
+function drawBg(){
+  const g=ctx.createLinearGradient(0,0,0,H);
+  g.addColorStop(0,'#030608');g.addColorStop(1,'#080e14');
+  ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+  // Grid
+  ctx.strokeStyle='rgba(0,200,255,0.03)';ctx.lineWidth=1;
+  for(let x=0;x<W;x+=40){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke();}
+  for(let y=0;y<H;y+=40){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke();}
+}
+
+function drawHUD(){
+  ctx.fillStyle='rgba(0,0,0,0.6)';ctx.fillRect(0,0,W,75);
+  ctx.strokeStyle='rgba(0,200,255,0.12)';ctx.lineWidth=1;
+  ctx.beginPath();ctx.moveTo(0,75);ctx.lineTo(W,75);ctx.stroke();
+
+  // Score
+  ctx.fillStyle='rgba(0,200,255,0.5)';ctx.font='11px Nunito';ctx.textAlign='left';ctx.fillText('SCORE',15,22);
+  ctx.fillStyle='#44ddff';ctx.font='900 26px Righteous';ctx.fillText(score,15,52);
+
+  // Chain
+  ctx.fillStyle='rgba(0,200,255,0.5)';ctx.font='11px Nunito';ctx.textAlign='center';ctx.fillText('CHAIN',W/2,22);
+  ctx.fillStyle='#ffffff';ctx.font='900 26px Righteous';ctx.fillText(chain,W/2,52);
+
+  // Timer
+  const tFrac=timeLeft/60;
+  const tcol=tFrac>0.5?'#44ff88':tFrac>0.25?'#ffcc00':'#ff4422';
+  ctx.fillStyle='rgba(0,200,255,0.5)';ctx.font='11px Nunito';ctx.textAlign='right';ctx.fillText('TIME',W-15,22);
+  ctx.fillStyle=tcol;ctx.font='900 26px Righteous';
+  ctx.shadowBlur=tFrac<0.25?15:0;ctx.shadowColor=tcol;
+  ctx.fillText(timeLeft,W-15,52);ctx.shadowBlur=0;
+
+  // Timer bar
+  ctx.fillStyle='rgba(0,200,255,0.08)';ctx.beginPath();ctx.roundRect(10,58,W-20,10,5);ctx.fill();
+  ctx.fillStyle=tcol;ctx.beginPath();ctx.roundRect(10,58,(W-20)*tFrac,10,5);ctx.fill();
+
+  // Current word chain display
+  const chainY=100;
+  ctx.fillStyle='rgba(0,200,255,0.06)';ctx.beginPath();ctx.roundRect(15,chainY-22,W-30,40,8);ctx.fill();
+  ctx.strokeStyle='rgba(0,200,255,0.15)';ctx.lineWidth=1;ctx.beginPath();ctx.roundRect(15,chainY-22,W-30,40,8);ctx.stroke();
+
+  // Word
+  ctx.fillStyle='rgba(0,200,255,0.4)';ctx.font='11px Nunito';ctx.textAlign='left';ctx.fillText('LAST WORD',22,chainY-10);
+  ctx.fillStyle='#ffffff';ctx.font='900 22px Righteous';ctx.fillText(currentWord,22,chainY+12);
+
+  // Needed letter
+  ctx.fillStyle='rgba(0,200,255,0.4)';ctx.font='11px Nunito';ctx.textAlign='right';ctx.fillText('NEXT MUST START WITH',W-22,chainY-10);
+  ctx.font='900 26px Righteous';
+  const pulse=1+Math.sin(Date.now()*0.006)*0.1;
+  ctx.save();ctx.translate(W-22,chainY+12);ctx.scale(pulse,pulse);
+  ctx.fillStyle='#44ffcc';ctx.shadowBlur=12;ctx.shadowColor='#44ffcc';
+  ctx.textAlign='right';ctx.fillText(neededLetter,0,0);ctx.restore();
+
+  // Combo
+  if(combo>=2){
+    ctx.fillStyle='#ffcc44';ctx.font='bold 14px Righteous';ctx.textAlign='center';ctx.shadowBlur=8;ctx.shadowColor='#ffaa00';
+    ctx.fillText('🔥 COMBO x'+combo,W/2,145);ctx.shadowBlur=0;
+  }
+  ctx.textAlign='left';
+}
+
+function drawCards(){
+  if(shakeTimer>0)shakeTimer--;
+  cards.forEach(card=>{
+    ctx.save();
+    if(card.shake>0){ctx.translate((Math.random()-0.5)*card.shake,(Math.random()-0.5)*card.shake);card.shake--;}
+    card.pulse=(card.pulse||0)+0.05;
+
+    // Shadow
+    ctx.fillStyle='rgba(0,0,0,0.4)';ctx.beginPath();ctx.roundRect(card.x+4,card.y+4,card.w,card.h,12);ctx.fill();
+
+    // Card body
+    if(card.flash>0){
+      ctx.shadowBlur=25;ctx.shadowColor=card.glow;card.flash--;
+    }else if(card.hover){
+      ctx.shadowBlur=12;ctx.shadowColor=card.glow+'88';
+    }
+    const cg=ctx.createLinearGradient(card.x,card.y,card.x,card.y+card.h);
+    const base=card.flash>0?card.col.replace('1a','2a').replace('2a','3a'):card.col;
+    cg.addColorStop(0,base+'ff');cg.addColorStop(1,'#080e14');
+    ctx.fillStyle=cg;
+    ctx.beginPath();ctx.roundRect(card.x,card.y,card.w,card.h,12);ctx.fill();
+
+    // Border
+    ctx.strokeStyle=card.hover||card.flash>0?card.glow+'aa':'rgba(0,200,255,0.15)';
+    ctx.lineWidth=card.hover?2:1;
+    ctx.beginPath();ctx.roundRect(card.x,card.y,card.w,card.h,12);ctx.stroke();
+    ctx.shadowBlur=0;
+
+    // Word text
+    const fs=Math.min(24,card.w/(card.word.length*0.65));
+    ctx.font=`900 ${fs}px Righteous`;ctx.textAlign='center';ctx.textBaseline='middle';
+    ctx.fillStyle=card.hover?'#ffffff':'rgba(200,240,255,0.9)';
+    ctx.fillText(card.word,card.x+card.w/2,card.y+card.h/2);
+
+    // First letter highlight
+    const firstW=ctx.measureText(card.word[0]).width;
+    const totalW=ctx.measureText(card.word).width;
+    const fx=card.x+card.w/2-totalW/2;
+    ctx.fillStyle=card.glow;ctx.shadowBlur=8;ctx.shadowColor=card.glow;
+    ctx.fillText(card.word[0],fx+firstW/2,card.y+card.h/2);
+    ctx.shadowBlur=0;
+
+    // Validity hint on hover
+    if(card.hover){
+      ctx.fillStyle=card.valid?'rgba(0,255,150,0.6)':'rgba(255,50,50,0.6)';
+      ctx.font='10px Nunito';ctx.textAlign='center';ctx.textBaseline='bottom';
+      ctx.fillText(card.valid?'✓ STARTS WITH '+card.word[0]:'✗ WRONG LETTER',card.x+card.w/2,card.y+card.h-6);
+    }
+    ctx.restore();
+  });
+}
+
+let lastTime=0,mousePos={x:0,y:0};
+function loop(now){
+  const dt=Math.min(now-lastTime,50);lastTime=now;
+  // Hover detection
+  cards.forEach(card=>{card.hover=mousePos.x>card.x&&mousePos.x<card.x+card.w&&mousePos.y>card.y&&mousePos.y<card.y+card.h;});
+  particles.forEach((p,i)=>{p.update();if(p.life<=0)particles.splice(i,1);});
+  drawBg();
+  if(gs==='playing'||gs==='over'){drawCards();drawHUD();}
+  particles.forEach(p=>p.draw());
+  requestAnimationFrame(loop);
+}
+
+canvas.addEventListener('mousemove',e=>{const r=canvas.getBoundingClientRect();mousePos.x=e.clientX-r.left;mousePos.y=e.clientY-r.top;});
+canvas.addEventListener('click',e=>{
+  if(gs==='over'){score=0;chain=0;combo=0;maxCombo=0;timeLeft=60;document.getElementById('ov').style.display='none';const starters='ABCDEFGHIJKLMNOPRSTW';const sl=starters[Math.floor(Math.random()*starters.length)];const sw=WORDS[sl][0];startRound(sw);clearInterval(timerInterval);timerInterval=setInterval(()=>{if(gs!=='playing')return;timeLeft--;if(timeLeft<=0){timeLeft=0;endGame();}},1000);gs='playing';return;}
+  if(gs!=='playing')return;
+  const r=canvas.getBoundingClientRect();
+  const mx=e.clientX-r.left,my=e.clientY-r.top;
+  for(const card of cards){if(mx>card.x&&mx<card.x+card.w&&my>card.y&&my<card.y+card.h){selectCard(card);break;}}
+});
+
+function startGame(){
+  document.getElementById('ls').style.display='none';
+  score=0;chain=0;combo=0;maxCombo=0;timeLeft=60;
+  const starters='ABCDEFGHIJKLMNOPRSTW';
+  const sl=starters[Math.floor(Math.random()*starters.length)];
+  const sw=WORDS[sl][0];
+  startRound(sw);
+  timerInterval=setInterval(()=>{if(gs!=='playing')return;timeLeft--;if(timeLeft<=0){timeLeft=0;endGame();}},1000);
+  gs='playing';requestAnimationFrame(loop);
+}
+
+(function(){
+  const msgs=['Loading dictionary...','Building word chains...','Shuffling cards...','Ready!'];
+  let prog=0,mi=0;const iv=setInterval(()=>{prog+=Math.random()*20+5;if(prog>100)prog=100;document.getElementById('lb').style.width=prog+'%';if(mi<msgs.length-1&&prog>(mi+1)*25){mi++;document.getElementById('lt').textContent=msgs[mi];}if(prog>=100){clearInterval(iv);document.getElementById('sb').classList.add('show');}},200);
+})();
+document.getElementById('sb').addEventListener('click',startGame);
+</script>
+</body>
+</html>

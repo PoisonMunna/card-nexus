@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CARD NEXUS — Card & Board Games</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Fredoka+One&family=Righteous&family=Orbitron:wght@700;900&family=Nunito:wght@700;800&display=swap');
+:root{
+  --bg:#050308;--surface:#0d0a18;--border:rgba(255,255,255,0.06);--text:#f5eeff;--muted:rgba(220,190,255,0.4);
+  --c1:#dd88ff;--c2:#44ddff;--c3:#44ffaa;
+  --g1:rgba(200,100,255,0.3);--g2:rgba(0,200,255,0.3);--g3:rgba(50,220,150,0.3);
+}
+*{margin:0;padding:0;box-sizing:border-box;}
+html,body{width:100%;min-height:100vh;background:var(--bg);color:var(--text);font-family:'Nunito',sans-serif;overflow-x:hidden;cursor:none;}
+#cursor{position:fixed;width:16px;height:16px;border:2px solid rgba(255,255,255,0.7);border-radius:50%;pointer-events:none;z-index:99999;transform:translate(-50%,-50%);transition:width 0.15s,height 0.15s;mix-blend-mode:difference;}
+#cursor.big{width:32px;height:32px;background:rgba(255,255,255,0.07);}
+#bgCanvas{position:fixed;top:0;left:0;width:100%;height:100%;z-index:0;pointer-events:none;}
+#hubScreen,#gameScreen{position:relative;z-index:2;}
+#gameScreen{display:none;}
+.hero{text-align:center;padding:65px 20px 45px;}
+.hero-eye{font-family:'Orbitron',monospace;font-size:0.7rem;letter-spacing:6px;color:var(--muted);margin-bottom:16px;animation:fsd 0.8s ease both;}
+.hero-title{font-family:'Fredoka One',cursive;font-size:clamp(3rem,10vw,8rem);line-height:0.9;
+  background:linear-gradient(135deg,#ffffff 0%,#dd88ff 40%,#8833ff 100%);
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;
+  filter:drop-shadow(0 0 40px rgba(180,80,255,0.5));animation:fsd 0.9s 0.1s ease both;}
+.hero-sub{font-size:1rem;font-weight:800;letter-spacing:3px;color:var(--muted);margin-top:14px;animation:fsd 1s 0.2s ease both;}
+.hero-line{width:100px;height:1px;margin:26px auto 0;background:linear-gradient(90deg,transparent,rgba(180,80,255,0.8),transparent);animation:fsd 1s 0.3s ease both;}
+.ticker-wrap{overflow:hidden;border-top:1px solid var(--border);border-bottom:1px solid var(--border);padding:9px 0;margin-bottom:55px;}
+.ticker{display:flex;gap:70px;width:max-content;animation:tick 22s linear infinite;font-family:'Orbitron',monospace;font-size:0.7rem;letter-spacing:3px;color:var(--muted);}
+.ticker span{white-space:nowrap;}.tdot{color:rgba(180,80,255,0.5);}
+@keyframes tick{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+.label{text-align:center;font-family:'Orbitron',monospace;font-size:0.68rem;letter-spacing:5px;color:var(--muted);margin-bottom:32px;}
+.games-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:22px;max-width:1050px;margin:0 auto;padding:0 28px 70px;}
+.card{position:relative;border:1px solid var(--border);border-radius:14px;overflow:hidden;background:var(--surface);transition:transform 0.35s cubic-bezier(0.34,1.56,0.64,1),box-shadow 0.35s;animation:cr 0.7s ease both;cursor:none;}
+.card:nth-child(1){animation-delay:0.5s}.card:nth-child(2){animation-delay:0.65s}.card:nth-child(3){animation-delay:0.8s}
+.card:hover{transform:translateY(-8px) scale(1.015);}
+.c1:hover{box-shadow:0 22px 55px var(--g1),0 0 0 1px rgba(200,100,255,0.3);}
+.c2:hover{box-shadow:0 22px 55px var(--g2),0 0 0 1px rgba(0,200,255,0.3);}
+.c3:hover{box-shadow:0 22px 55px var(--g3),0 0 0 1px rgba(50,220,150,0.3);}
+.accent{position:absolute;top:0;left:0;right:0;height:3px;}
+.c1 .accent{background:linear-gradient(90deg,transparent,var(--c1),transparent);}
+.c2 .accent{background:linear-gradient(90deg,transparent,var(--c2),transparent);}
+.c3 .accent{background:linear-gradient(90deg,transparent,var(--c3),transparent);}
+.num{position:absolute;top:14px;right:16px;font-family:'Orbitron',monospace;font-size:0.62rem;letter-spacing:2px;padding:3px 9px;border-radius:20px;border:1px solid currentColor;opacity:0.55;}
+.c1 .num{color:var(--c1)}.c2 .num{color:var(--c2)}.c3 .num{color:var(--c3)}
+.prev-wrap{position:relative;height:180px;overflow:hidden;}
+.prev-wrap canvas{width:100%;height:100%;display:block;}
+.prev-overlay{position:absolute;inset:0;background:linear-gradient(to bottom,rgba(0,0,0,0.05) 0%,rgba(13,10,24,0.82) 100%);}
+.cbody{padding:18px 20px 22px;}
+.cemoji{font-size:1.8rem;margin-bottom:8px;display:block;}
+.ctitle{font-family:'Fredoka One',cursive;font-size:1.5rem;line-height:1;margin-bottom:7px;}
+.c1 .ctitle{color:var(--c1);text-shadow:0 0 18px var(--g1);}
+.c2 .ctitle{color:var(--c2);text-shadow:0 0 18px var(--g2);}
+.c3 .ctitle{color:var(--c3);text-shadow:0 0 18px var(--g3);}
+.cdesc{font-size:0.88rem;font-weight:600;color:var(--muted);line-height:1.5;margin-bottom:14px;}
+.tags{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:18px;}
+.tag{font-family:'Orbitron',monospace;font-size:0.58rem;letter-spacing:1.5px;padding:3px 9px;border-radius:20px;border:1px solid currentColor;opacity:0.6;}
+.c1 .tag{color:var(--c1)}.c2 .tag{color:var(--c2)}.c3 .tag{color:var(--c3)}
+.pbtn{display:flex;align-items:center;justify-content:center;gap:8px;padding:11px 0;border-radius:8px;border:none;font-family:'Orbitron',monospace;font-size:0.75rem;font-weight:700;letter-spacing:2px;cursor:none;transition:all 0.25s;width:100%;position:relative;overflow:hidden;}
+.pbtn::before{content:'';position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(255,255,255,0.1),transparent);transform:translateX(-100%);transition:transform 0.5s;}
+.pbtn:hover::before{transform:translateX(100%);}
+.c1 .pbtn{background:rgba(200,100,255,0.1);color:var(--c1);border:1px solid rgba(200,100,255,0.35);}
+.c2 .pbtn{background:rgba(0,200,255,0.08);color:var(--c2);border:1px solid rgba(0,200,255,0.3);}
+.c3 .pbtn{background:rgba(50,220,150,0.08);color:var(--c3);border:1px solid rgba(50,220,150,0.3);}
+.c1 .pbtn:hover{background:rgba(200,100,255,0.2);box-shadow:0 0 18px var(--g1);}
+.c2 .pbtn:hover{background:rgba(0,200,255,0.18);box-shadow:0 0 18px var(--g2);}
+.c3 .pbtn:hover{background:rgba(50,220,150,0.18);box-shadow:0 0 18px var(--g3);}
+.parrow{transition:transform 0.25s;}.pbtn:hover .parrow{transform:translateX(4px);}
+.hub-footer{text-align:center;padding:28px;border-top:1px solid var(--border);font-size:0.78rem;color:var(--muted);font-family:'Orbitron',monospace;letter-spacing:2px;}
+.topbar{position:fixed;top:0;left:0;right:0;z-index:9999;height:50px;background:rgba(5,3,8,0.97);border-bottom:1px solid var(--border);backdrop-filter:blur(20px);display:flex;align-items:center;padding:0 18px;gap:18px;}
+.back-btn{display:flex;align-items:center;gap:7px;padding:6px 16px;border-radius:6px;background:rgba(255,255,255,0.05);border:1px solid var(--border);color:var(--text);font-family:'Orbitron',monospace;font-size:0.68rem;letter-spacing:2px;cursor:none;transition:all 0.2s;}
+.back-btn:hover{background:rgba(255,255,255,0.1);}
+.tb-name{font-family:'Fredoka One',cursive;font-size:1.1rem;flex:1;text-align:center;}
+.tb-hint{font-family:'Orbitron',monospace;font-size:0.62rem;letter-spacing:2px;color:var(--muted);}
+.frame-wrap{padding-top:50px;width:100%;height:100vh;display:flex;align-items:center;justify-content:center;background:#000;}
+.frame-wrap iframe{width:100%;height:calc(100vh - 50px);border:none;display:block;}
+#splash{position:fixed;inset:0;z-index:99990;background:var(--bg);pointer-events:none;opacity:0;transition:opacity 0.4s;}
+#splash.active{opacity:1;pointer-events:all;}
+@keyframes fsd{from{opacity:0;transform:translateY(-18px)}to{opacity:1;transform:translateY(0)}}
+@keyframes cr{from{opacity:0;transform:translateY(28px) scale(0.97)}to{opacity:1;transform:translateY(0) scale(1)}}
+@media(max-width:700px){.games-grid{grid-template-columns:1fr;padding:0 14px 50px;}.hero{padding:45px 16px 35px;}}
+</style>
+</head>
+<body>
+<div id="cursor"></div>
+<canvas id="bgCanvas"></canvas>
+<div id="splash"></div>
+
+<div id="hubScreen">
+  <section class="hero">
+    <p class="hero-eye">⬡ CARD & BOARD GAMES ⬡</p>
+    <h1 class="hero-title">CARD<br>NEXUS</h1>
+    <p class="hero-sub">MATCH. CHAIN. STRIKE. WIN.</p>
+    <div class="hero-line"></div>
+  </section>
+  <div class="ticker-wrap">
+    <div class="ticker">
+      <span>🃏 MEMORY BLITZ</span><span class="tdot">◆</span>
+      <span>🔤 WORD CHAIN BLITZ</span><span class="tdot">◆</span>
+      <span>🔢 SUM STRIKE</span><span class="tdot">◆</span>
+      <span>🃏 MEMORY BLITZ</span><span class="tdot">◆</span>
+      <span>🔤 WORD CHAIN BLITZ</span><span class="tdot">◆</span>
+      <span>🔢 SUM STRIKE</span><span class="tdot">◆</span>
+    </div>
+  </div>
+  <p class="label">— CHOOSE YOUR GAME —</p>
+  <div class="games-grid">
+    <!-- MEMORY BLITZ -->
+    <div class="card c1" onclick="launch('memory')">
+      <div class="accent"></div><span class="num">01</span>
+      <div class="prev-wrap"><canvas id="pv1"></canvas><div class="prev-overlay"></div></div>
+      <div class="cbody">
+        <span class="cemoji">🃏</span>
+        <h2 class="ctitle">MEMORY BLITZ</h2>
+        <p class="cdesc">Peek at all cards, then race against the clock to match emoji pairs. 6 levels, shrinking time, bigger grids.</p>
+        <div class="tags"><span class="tag">Memory</span><span class="tag">Timed</span><span class="tag">6 Levels</span><span class="tag">Emoji</span></div>
+        <button class="pbtn">PLAY NOW <span class="parrow">→</span></button>
+      </div>
+    </div>
+    <!-- WORD CHAIN -->
+    <div class="card c2" onclick="launch('word')">
+      <div class="accent"></div><span class="num">02</span>
+      <div class="prev-wrap"><canvas id="pv2"></canvas><div class="prev-overlay"></div></div>
+      <div class="cbody">
+        <span class="cemoji">🔤</span>
+        <h2 class="ctitle">WORD CHAIN BLITZ</h2>
+        <p class="cdesc">Pick the card whose word starts with the last letter of the previous word. Build the longest chain before time runs out!</p>
+        <div class="tags"><span class="tag">Words</span><span class="tag">Chain</span><span class="tag">Timed</span><span class="tag">Combo</span></div>
+        <button class="pbtn">PLAY NOW <span class="parrow">→</span></button>
+      </div>
+    </div>
+    <!-- SUM STRIKE -->
+    <div class="card c3" onclick="launch('sum')">
+      <div class="accent"></div><span class="num">03</span>
+      <div class="prev-wrap"><canvas id="pv3"></canvas><div class="prev-overlay"></div></div>
+      <div class="cbody">
+        <span class="cemoji">🔢</span>
+        <h2 class="ctitle">SUM STRIKE</h2>
+        <p class="cdesc">Select number cards that add up exactly to the target. 3 strikes per round — pick fast, think faster!</p>
+        <div class="tags"><span class="tag">Numbers</span><span class="tag">Math</span><span class="tag">Strategy</span><span class="tag">Combo</span></div>
+        <button class="pbtn">PLAY NOW <span class="parrow">→</span></button>
+      </div>
+    </div>
+  </div>
+  <footer class="hub-footer">CARD NEXUS &nbsp;·&nbsp; CATEGORY 5 &nbsp;·&nbsp; MADE BY MAYANK &nbsp;·&nbsp; 2026</footer>
+</div>
+
+<div id="gameScreen">
+  <div class="topbar">
+    <button class="back-btn" onclick="backToHub()">← BACK</button>
+    <span class="tb-name" id="tbName"></span>
+    <span class="tb-hint">CLICK = SELECT</span>
+  </div>
+  <div class="frame-wrap"><iframe id="gFrame" src=""></iframe></div>
+</div>
+
+<script>
+const cur=document.getElementById('cursor');
+document.addEventListener('mousemove',e=>{cur.style.left=e.clientX+'px';cur.style.top=e.clientY+'px';});
+document.querySelectorAll('button,.card').forEach(el=>{el.addEventListener('mouseenter',()=>cur.classList.add('big'));el.addEventListener('mouseleave',()=>cur.classList.remove('big'));});
+
+// BG - floating card shapes
+(function(){
+  const c=document.getElementById('bgCanvas'),ctx=c.getContext('2d');
+  let W,H,floaters=[],stars=[];
+  function resize(){
+    W=c.width=window.innerWidth;H=c.height=window.innerHeight;
+    floaters=[];stars=[];
+    for(let i=0;i<120;i++)stars.push({x:Math.random()*W,y:Math.random()*H,r:Math.random()*1.2+0.2,a:Math.random(),tw:Math.random()*Math.PI*2,col:['#dd88ff','#44ddff','#44ffaa'][i%3]});
+    for(let i=0;i<12;i++)floaters.push({x:Math.random()*W,y:Math.random()*H,w:40+Math.random()*30,h:55+Math.random()*40,rot:Math.random()*Math.PI*2,rotV:(Math.random()-0.5)*0.005,vx:(Math.random()-0.5)*0.3,vy:-(Math.random()*0.4+0.1),col:['rgba(200,100,255,','rgba(0,200,255,','rgba(50,220,150,'][i%3]});
+  }
+  resize();window.addEventListener('resize',resize);
+  function draw(){
+    ctx.clearRect(0,0,W,H);
+    ctx.fillStyle='#050308';ctx.fillRect(0,0,W,H);
+    // Nebula
+    [[W*0.2,H*0.3,200,'rgba(150,50,200,'],[W*0.8,H*0.6,160,'rgba(0,150,200,']].forEach(([x,y,r,col])=>{
+      const g=ctx.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,col+'0.06)');g.addColorStop(1,col+'0)');
+      ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();
+    });
+    stars.forEach(s=>{s.tw+=0.025;const a=s.a*(0.3+Math.sin(s.tw)*0.3);ctx.globalAlpha=a;ctx.fillStyle=s.col;ctx.beginPath();ctx.arc(s.x,s.y,s.r,0,Math.PI*2);ctx.fill();});ctx.globalAlpha=1;
+    // Floating card outlines
+    floaters.forEach(f=>{
+      f.x+=f.vx;f.y+=f.vy;f.rot+=f.rotV;
+      if(f.y<-80)f.y=H+40;if(f.x<-60)f.x=W+40;if(f.x>W+60)f.x=-40;
+      ctx.save();ctx.translate(f.x,f.y);ctx.rotate(f.rot);
+      ctx.strokeStyle=f.col+'0.08)';ctx.lineWidth=1.5;
+      ctx.beginPath();ctx.roundRect(-f.w/2,-f.h/2,f.w,f.h,6);ctx.stroke();ctx.restore();
+    });
+    requestAnimationFrame(draw);
+  }
+  draw();
+})();
+
+// Card previews
+function initPreviews(){
+  // Memory Blitz preview
+  (function(){
+    const cv=document.getElementById('pv1'),ctx=cv.getContext('2d');
+    cv.width=cv.offsetWidth||380;cv.height=cv.offsetHeight||180;
+    const W=cv.width,H=cv.height;
+    const emojis=['🦊','🐼','🦁','🐯','🌸','⭐'];
+    const pairs=[...emojis,...emojis].sort(()=>Math.random()-0.5);
+    const cols=4,rows=3,cw=W/cols,ch=H/rows;
+    let t=0,revealed=[];
+    for(let i=0;i<3;i++)revealed.push(Math.floor(Math.random()*12));
+    function draw(){
+      ctx.fillStyle='#07050f';ctx.fillRect(0,0,W,H);
+      t++;if(t%90===0){revealed=[];for(let i=0;i<Math.floor(Math.random()*3+2);i++)revealed.push(Math.floor(Math.random()*12));}
+      pairs.forEach((e,i)=>{
+        const x=(i%cols)*cw+4,y=Math.floor(i/cols)*ch+4;
+        const show=revealed.includes(i);
+        ctx.fillStyle=show?'#1e0a38':'#2a1255';ctx.strokeStyle=show?'rgba(200,100,255,0.5)':'rgba(100,50,150,0.3)';ctx.lineWidth=1;
+        ctx.beginPath();ctx.roundRect(x,y,cw-8,ch-8,6);ctx.fill();ctx.stroke();
+        if(show){ctx.font=`${Math.min(cw,ch)*0.4}px Arial`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(e,x+(cw-8)/2,y+(ch-8)/2);}
+        else{ctx.fillStyle='rgba(150,80,200,0.3)';ctx.font='14px Arial';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('✦',x+(cw-8)/2,y+(ch-8)/2);}
+      });
+      requestAnimationFrame(draw);
+    }draw();
+  })();
+  // Word Chain preview
+  (function(){
+    const cv=document.getElementById('pv2'),ctx=cv.getContext('2d');
+    cv.width=cv.offsetWidth||380;cv.height=cv.offsetHeight||180;
+    const W=cv.width,H=cv.height;
+    const words=['STORM','MAGIC','CROWN','NORTH','HEART','TIGER'];
+    let t=0,highlighted=0;
+    function draw(){
+      ctx.fillStyle='#050a0f';ctx.fillRect(0,0,W,H);
+      t++;if(t%60===0)highlighted=(highlighted+1)%words.length;
+      const cw=W/3-8,ch=H/2-10;
+      words.forEach((w,i)=>{
+        const x=(i%3)*(cw+8)+4,y=Math.floor(i/3)*(ch+10)+4;
+        const isH=i===highlighted;
+        ctx.fillStyle=isH?'#1a3a44':'#0e1820';ctx.strokeStyle=isH?'rgba(0,200,255,0.6)':'rgba(0,200,255,0.1)';ctx.lineWidth=isH?2:1;
+        ctx.beginPath();ctx.roundRect(x,y,cw,ch,8);ctx.fill();ctx.stroke();
+        ctx.fillStyle=isH?'#44ddff':'rgba(180,230,255,0.6)';ctx.font=`bold ${Math.min(cw/w.length*1.4,16)}px Righteous`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(w,x+cw/2,y+ch/2);
+        if(isH){ctx.fillStyle='#44ddff';ctx.font='bold 14px Righteous';ctx.fillText(w[0],x+cw/2-ctx.measureText(w).width/2+ctx.measureText(w[0]).width/2,y+ch/2);}
+      });
+      // Chain indicator
+      ctx.fillStyle='rgba(0,200,255,0.5)';ctx.font='11px Nunito';ctx.textAlign='center';
+      ctx.fillText('Last: '+words[highlighted]+' → Next starts with: '+words[highlighted][words[highlighted].length-1],W/2,H-8);
+      requestAnimationFrame(draw);
+    }draw();
+  })();
+  // Sum Strike preview
+  (function(){
+    const cv=document.getElementById('pv3'),ctx=cv.getContext('2d');
+    cv.width=cv.offsetWidth||380;cv.height=cv.offsetHeight||180;
+    const W=cv.width,H=cv.height;
+    const vals=[3,7,5,8,2,9,4,6,1];
+    let t=0,sel=[];
+    const target=10;
+    const cw=W/3-6,ch=H/3-6;
+    function draw(){
+      ctx.fillStyle='#050810';ctx.fillRect(0,0,W,H);
+      t++;if(t%80===0){sel=[];const a=Math.floor(Math.random()*3)+1,b=target-a;const ai=vals.indexOf(a),bi=vals.indexOf(b);if(ai>=0&&bi>=0&&ai!==bi)sel=[ai,bi];}
+      vals.forEach((v,i)=>{
+        const x=(i%3)*(cw+6)+3,y=Math.floor(i/3)*(ch+6)+3;
+        const isS=sel.includes(i);
+        ctx.fillStyle=isS?'#0a2a1a':'#0e1a20';ctx.strokeStyle=isS?'rgba(50,220,150,0.7)':'rgba(50,220,150,0.12)';ctx.lineWidth=isS?2:1;
+        ctx.beginPath();ctx.roundRect(x,y,cw,ch,8);ctx.fill();ctx.stroke();
+        ctx.fillStyle=isS?'#44ffaa':'rgba(180,240,220,0.7)';ctx.font=`900 ${cw*0.45}px Righteous`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(v,x+cw/2,y+ch/2);
+      });
+      // Target indicator
+      ctx.fillStyle='rgba(50,220,150,0.6)';ctx.font='bold 12px Righteous';ctx.textAlign='center';
+      ctx.fillText('TARGET: '+target+'  |  SELECTED: '+(sel.reduce((s,i)=>s+vals[i],0)||'?'),W/2,H-6);
+      requestAnimationFrame(draw);
+    }draw();
+  })();
+}
+
+const gameFiles={memory:'memory-blitz.html',word:'word-chain.html',sum:'sum-strike.html'};
+const gameNames={memory:'🃏 MEMORY BLITZ',word:'🔤 WORD CHAIN BLITZ',sum:'🔢 SUM STRIKE'};
+const gameColors={memory:'#dd88ff',word:'#44ddff',sum:'#44ffaa'};
+
+function launch(id){
+  const sp=document.getElementById('splash');sp.classList.add('active');
+  setTimeout(()=>{
+    document.getElementById('hubScreen').style.display='none';
+    document.getElementById('gameScreen').style.display='block';
+    document.getElementById('tbName').textContent=gameNames[id];
+    document.getElementById('tbName').style.color=gameColors[id];
+    document.getElementById('gFrame').src=gameFiles[id];
+    sp.classList.remove('active');
+  },420);
+}
+function backToHub(){
+  const sp=document.getElementById('splash');sp.classList.add('active');
+  setTimeout(()=>{
+    document.getElementById('gameScreen').style.display='none';
+    document.getElementById('hubScreen').style.display='block';
+    document.getElementById('gFrame').src='';
+    sp.classList.remove('active');
+  },420);
+}
+window.addEventListener('load',initPreviews);
+</script>
+</body>
+</html>
